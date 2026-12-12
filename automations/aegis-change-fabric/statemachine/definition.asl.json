@@ -1,0 +1,107 @@
+{
+  "Comment": "AEGIS proof-carrying, reversible AWS change workflow",
+  "StartAt": "CreateImmutablePlan",
+  "States": {
+    "CreateImmutablePlan": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${PlannerArn}", "Payload.$": "$"},
+      "OutputPath": "$.Payload",
+      "Retry": [{"ErrorEquals": ["Lambda.ServiceException", "Lambda.TooManyRequestsException"], "IntervalSeconds": 2, "MaxAttempts": 3, "BackoffRate": 2}],
+      "Next": "ChallengePlan"
+    },
+    "ChallengePlan": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${AdvisorArn}", "Payload.$": "$"},
+      "OutputPath": "$.Payload",
+      "Next": "EvaluateDeterministicPolicy"
+    },
+    "EvaluateDeterministicPolicy": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${PolicyArn}", "Payload.$": "$"},
+      "OutputPath": "$.Payload",
+      "Next": "RouteDecision"
+    },
+    "RouteDecision": {
+      "Type": "Choice",
+      "Choices": [
+        {"Variable": "$.policy.decision", "StringEquals": "SIMULATE", "Next": "SimulationComplete"},
+        {"Variable": "$.policy.decision", "StringEquals": "AUTO", "Next": "AttestPlan"},
+        {"Variable": "$.policy.decision", "StringEquals": "APPROVAL", "Next": "RequestTokenlessApproval"}
+      ],
+      "Default": "PolicyDenied"
+    },
+    "RequestTokenlessApproval": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "TimeoutSeconds": 1800,
+      "Catch": [{"ErrorEquals": ["States.Timeout"], "ResultPath": "$.approvalError", "Next": "ExpireApproval"}],
+      "Parameters": {
+        "FunctionName": "${ApprovalRequestArn}",
+        "Payload": {
+          "taskToken.$": "$$.Task.Token",
+          "plan.$": "$.plan",
+          "policy.$": "$.policy"
+        }
+      },
+      "ResultPath": "$.approval",
+      "Next": "ApprovalDecision"
+    },
+    "ApprovalDecision": {
+      "Type": "Choice",
+      "Choices": [{"Variable": "$.approval.approved", "BooleanEquals": true, "Next": "AttestPlan"}],
+      "Default": "ApprovalRejected"
+    },
+    "ExpireApproval": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${ApprovalExpiryArn}", "Payload.$": "$"},
+      "OutputPath": "$.Payload",
+      "Next": "ApprovalTimedOut"
+    },
+    "AttestPlan": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${AttestorArn}", "Payload.$": "$"},
+      "OutputPath": "$.Payload",
+      "Next": "ExecuteAllowlistedAdapter"
+    },
+    "ExecuteAllowlistedAdapter": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${ExecutorArn}", "Payload.$": "$"},
+      "OutputPath": "$.Payload",
+      "Catch": [{"ErrorEquals": ["States.ALL"], "Next": "ExecutionFailed"}],
+      "Next": "VerifyPostcondition"
+    },
+    "VerifyPostcondition": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${VerifierArn}", "Payload.$": "$"},
+      "OutputPath": "$.Payload",
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.verificationError", "Next": "CompensateChange"}],
+      "Next": "VerificationDecision"
+    },
+    "VerificationDecision": {
+      "Type": "Choice",
+      "Choices": [{"Variable": "$.verification.verified", "BooleanEquals": true, "Next": "ChangeVerified"}],
+      "Default": "CompensateChange"
+    },
+    "CompensateChange": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${RollbackArn}", "Payload.$": "$"},
+      "OutputPath": "$.Payload",
+      "Next": "VerificationFailedAndRolledBack"
+    },
+    "SimulationComplete": {"Type": "Succeed"},
+    "ChangeVerified": {"Type": "Succeed"},
+    "PolicyDenied": {"Type": "Fail", "Error": "AEGIS.PolicyDenied", "Cause": "Deterministic safety policy denied the request"},
+    "ApprovalRejected": {"Type": "Fail", "Error": "AEGIS.ApprovalRejected", "Cause": "An IAM-authenticated approver rejected the request"},
+    "ApprovalTimedOut": {"Type": "Fail", "Error": "AEGIS.ApprovalTimedOut", "Cause": "No approval arrived before the short-lived plan expired"},
+    "ExecutionFailed": {"Type": "Fail", "Error": "AEGIS.ExecutionFailed", "Cause": "The adapter failed; inspect the ledger for inline compensation status"},
+    "VerificationFailedAndRolledBack": {"Type": "Fail", "Error": "AEGIS.VerificationFailed", "Cause": "Postcondition failed and the compensating action ran"}
+  }
+}

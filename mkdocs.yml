@@ -17,6 +17,7 @@ nav:
   - Getting started: getting-started.md
   - Skills:
       - Overview: skills/index.md
+      - AEGIS Autonomous Operations on AWS: skills/aws-aegis-autonomous-operations.md
       - Bedrock GenAI Application: skills/bedrock-genai-app.md
       - Bedrock Agents and RAG with Knowledge Bases: skills/bedrock-agents-rag.md
       - SageMaker MLOps: skills/sagemaker-mlops.md

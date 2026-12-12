@@ -1,0 +1,5 @@
+{
+  "Source": "aegis.change",
+  "DetailType": "ChangeRequest",
+  "Detail": "{\"requestId\":\"demo-sg-0001\",\"mode\":\"simulate\",\"environment\":\"nonprod\",\"target\":{\"groupId\":\"sg-0123456789abcdef0\"},\"change\":{\"type\":\"EC2_REVOKE_PUBLIC_INGRESS\",\"ipProtocol\":\"tcp\",\"fromPort\":22,\"toPort\":22,\"cidr\":\"0.0.0.0/0\"},\"evidence\":{\"observedAt\":\"2026-12-12T00:00:00Z\",\"confidence\":0.99,\"sources\":[\"security-hub:control/EC2.19\",\"config:restricted-ssh\"]}}"
+}

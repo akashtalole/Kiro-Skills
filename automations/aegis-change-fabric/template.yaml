@@ -1,0 +1,324 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: AEGIS proof-carrying, reversible AWS change automation fabric
+
+Parameters:
+  EnableBedrockAdvisor:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: Enable the read-only Bedrock adversarial plan review.
+  AdvisorModelId:
+    Type: String
+    Default: amazon.nova-lite-v1:0
+    AllowedPattern: '^[A-Za-z0-9._:/-]+$'
+  ApprovalEmail:
+    Type: String
+    Default: ''
+    Description: Optional email subscription for approval notifications.
+
+Conditions:
+  HasApprovalEmail: !Not [!Equals [!Ref ApprovalEmail, '']]
+
+Globals:
+  Function:
+    Runtime: python3.11
+    Architectures: [arm64]
+    Timeout: 30
+    MemorySize: 256
+    Tracing: Active
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref ChangeLedger
+
+Resources:
+  ChangeLedger:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: requestId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: requestId
+          KeyType: HASH
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  PlanSigningKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: Signs immutable AEGIS change-plan digests
+      Enabled: true
+      EnableKeyRotation: false
+      KeySpec: RSA_2048
+      KeyUsage: SIGN_VERIFY
+      PendingWindowInDays: 30
+
+  PlanSigningKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub alias/aegis-plan-signing-${AWS::StackName}
+      TargetKeyId: !Ref PlanSigningKey
+
+  ApprovalTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      KmsMasterKeyId: alias/aws/sns
+
+  ApprovalEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasApprovalEmail
+    Properties:
+      Protocol: email
+      Endpoint: !Ref ApprovalEmail
+      TopicArn: !Ref ApprovalTopic
+
+  ApprovalApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: v1
+      EndpointConfiguration: REGIONAL
+      Auth:
+        DefaultAuthorizer: AWS_IAM
+
+  PlannerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: planner.handler
+      Environment:
+        Variables:
+          AWS_PARTITION: !Ref AWS::Partition
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ChangeLedger
+
+  AdvisorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: advisor.handler
+      Timeout: 45
+      Environment:
+        Variables:
+          ADVISOR_ENABLED: !Ref EnableBedrockAdvisor
+          ADVISOR_MODEL_ID: !Ref AdvisorModelId
+      Policies:
+        - Statement:
+            - Sid: InvokeOnlyConfiguredModel
+              Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${AdvisorModelId}
+
+  PolicyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: policy.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ChangeLedger
+
+  AttestorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: attestor.handler
+      Environment:
+        Variables:
+          SIGNING_KEY_ID: !Ref PlanSigningKey
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: kms:Sign
+              Resource: !GetAtt PlanSigningKey.Arn
+
+  ApprovalRequestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: approval.request_handler
+      Environment:
+        Variables:
+          APPROVAL_TOPIC_ARN: !Ref ApprovalTopic
+          APPROVAL_API_URL: !Sub https://${ApprovalApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/v1/
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ChangeLedger
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt ApprovalTopic.TopicName
+
+  ApprovalExpiryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: approval.expire_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ChangeLedger
+
+  ApprovalDecisionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: approval.decision_handler
+      Events:
+        Decision:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApprovalApi
+            Path: /requests/{requestId}/decision
+            Method: post
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ChangeLedger
+        - Statement:
+            - Effect: Allow
+              Action:
+                - states:SendTaskSuccess
+                - states:SendTaskFailure
+              Resource: '*'
+
+  ExecutorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: executor.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ChangeLedger
+        - Statement:
+            - Effect: Allow
+              Action: kms:Verify
+              Resource: !GetAtt PlanSigningKey.Arn
+            - Effect: Allow
+              Action:
+                - ec2:DescribeSecurityGroups
+                - ec2:RevokeSecurityGroupIngress
+                - ec2:AuthorizeSecurityGroupIngress
+              Resource: '*'
+
+  VerifierFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: verifier.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ChangeLedger
+        - Statement:
+            - Effect: Allow
+              Action: ec2:DescribeSecurityGroups
+              Resource: '*'
+
+  RollbackFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: rollback.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ChangeLedger
+        - Statement:
+            - Effect: Allow
+              Action:
+                - ec2:AuthorizeSecurityGroupIngress
+                - ec2:DescribeSecurityGroups
+              Resource: '*'
+
+  StateMachineLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 90
+
+  ChangeStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Type: STANDARD
+      Logging:
+        Destinations:
+          - CloudWatchLogsLogGroup:
+              LogGroupArn: !GetAtt StateMachineLogGroup.Arn
+        IncludeExecutionData: false
+        Level: ALL
+      DefinitionUri: statemachine/definition.asl.json
+      DefinitionSubstitutions:
+        PlannerArn: !GetAtt PlannerFunction.Arn
+        AdvisorArn: !GetAtt AdvisorFunction.Arn
+        PolicyArn: !GetAtt PolicyFunction.Arn
+        ApprovalRequestArn: !GetAtt ApprovalRequestFunction.Arn
+        ApprovalExpiryArn: !GetAtt ApprovalExpiryFunction.Arn
+        AttestorArn: !GetAtt AttestorFunction.Arn
+        ExecutorArn: !GetAtt ExecutorFunction.Arn
+        VerifierArn: !GetAtt VerifierFunction.Arn
+        RollbackArn: !GetAtt RollbackFunction.Arn
+      Policies:
+        - LambdaInvokePolicy: {FunctionName: !Ref PlannerFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref AdvisorFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref PolicyFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref ApprovalRequestFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref ApprovalExpiryFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref AttestorFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref ExecutorFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref VerifierFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref RollbackFunction}
+        - Statement:
+            - Effect: Allow
+              Action:
+                - logs:CreateLogDelivery
+                - logs:GetLogDelivery
+                - logs:UpdateLogDelivery
+                - logs:DeleteLogDelivery
+                - logs:ListLogDeliveries
+                - logs:PutResourcePolicy
+                - logs:DescribeResourcePolicies
+                - logs:DescribeLogGroups
+              Resource: '*'
+
+  EventBridgeStartRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: events.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: StartAegisWorkflow
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: states:StartExecution
+                Resource: !Ref ChangeStateMachine
+
+  ChangeRequestRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Starts AEGIS for explicitly submitted change requests
+      EventPattern:
+        source: [aegis.change]
+        detail-type: [ChangeRequest]
+      State: ENABLED
+      Targets:
+        - Id: AegisStateMachine
+          Arn: !Ref ChangeStateMachine
+          RoleArn: !GetAtt EventBridgeStartRole.Arn
+
+Outputs:
+  StateMachineArn:
+    Value: !Ref ChangeStateMachine
+  ApprovalApiUrl:
+    Value: !Sub https://${ApprovalApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/v1/
+  ApprovalTopicArn:
+    Value: !Ref ApprovalTopic
+  LedgerTableName:
+    Value: !Ref ChangeLedger

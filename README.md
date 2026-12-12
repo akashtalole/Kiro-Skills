@@ -4,7 +4,7 @@ Kiro skills for enterprise AWS cloud AI use cases, with a MkDocs Material site p
 
 ## Skills
 
-See [skills/README.md](skills/README.md). Included: `bedrock-genai-app`, `bedrock-agents-rag`, `sagemaker-mlops`, `aws-ai-governance-security`, `aws-ai-cost-optimization`, `aws-serverless-ai-architecture`.
+See [skills/README.md](skills/README.md). The flagship `aws-aegis-autonomous-operations` skill includes a deployable, proof-carrying AWS change fabric under [`automations/aegis-change-fabric/`](automations/aegis-change-fabric/). Other skills cover Bedrock applications and RAG, SageMaker MLOps, AI governance, cost optimization, and serverless AI architecture.
 
 ## Local preview
 
