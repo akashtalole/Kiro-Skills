@@ -15,8 +15,22 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Getting started: getting-started.md
+  - AEGIS Guide:
+      - Overview: aegis/index.md
+      - Architecture and state flow: aegis/architecture.md
+      - Deployment: aegis/deployment.md
+      - Request and policy reference: aegis/request-policy.md
+      - Approval and operations: aegis/operations.md
+      - Security and threat model: aegis/security.md
+      - Adapter development: aegis/adapters.md
+      - Observability and audit: aegis/observability.md
+      - Cost and quotas: aegis/cost-quotas.md
+      - Troubleshooting: aegis/troubleshooting.md
+      - Production readiness: aegis/production-readiness.md
+      - Research references: aegis/research.md
   - Skills:
       - Overview: skills/index.md
+      - AEGIS Autonomous Operations on AWS: skills/aws-aegis-autonomous-operations.md
       - Bedrock GenAI Application: skills/bedrock-genai-app.md
       - Bedrock Agents and RAG with Knowledge Bases: skills/bedrock-agents-rag.md
       - SageMaker MLOps: skills/sagemaker-mlops.md

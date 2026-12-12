@@ -2,6 +2,7 @@
 
 Each folder holds a `SKILL.md` with YAML frontmatter (`name`, `description`).
 
+- `aws-aegis-autonomous-operations`: Design bounded, evidence-governed AWS automations with deterministic policy, AI challenge reviews, KMS-attested plans, IAM approvals, live-state proof, and compensating rollback. A deployable reference implementation is under `automations/aegis-change-fabric/`.
 - `bedrock-genai-app`: Build a generative AI application on Amazon Bedrock with model selection, the Converse API, streaming, and error handling.
 - `bedrock-agents-rag`: Design retrieval augmented generation and agents using Amazon Bedrock Knowledge Bases and Bedrock Agents.
 - `sagemaker-mlops`: Set up MLOps on Amazon SageMaker with Pipelines, Model Registry, and managed endpoints.
