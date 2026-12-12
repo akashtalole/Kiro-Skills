@@ -36,7 +36,7 @@ AEGIS is a safety pattern for AWS automation where AI may recommend a change but
 
 ## Deployable implementation
 
-See [`automations/aegis-change-fabric/`](https://github.com/akashtalole/Kiro-Skills/tree/main/automations/aegis-change-fabric). The first adapter safely handles one exact public TCP ingress rule on one security group. Simulation is the default.
+See the [complete AEGIS implementation guide](../aegis/index.md) and [`automations/aegis-change-fabric/`](https://github.com/akashtalole/Kiro-Skills/tree/main/automations/aegis-change-fabric). The first adapter safely handles one exact public TCP ingress rule on one security group. Simulation is the default.
 
 The implementation includes:
 

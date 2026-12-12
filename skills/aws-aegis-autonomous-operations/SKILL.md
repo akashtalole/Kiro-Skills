@@ -78,3 +78,5 @@ Produce:
 ## Reference implementation
 
 Use `automations/aegis-change-fabric/` as the deployable baseline. It includes EventBridge, Step Functions, Lambda, DynamoDB, KMS, SNS, an IAM-protected approval API, an optional Bedrock challenger, and a reversible EC2 security-group adapter.
+
+Consult `docs/aegis/` for the complete architecture, deployment procedure, request schema, exact risk formula, approval and incident runbooks, threat model, adapter contract, observability plan, troubleshooting guide, research references, and production-readiness checklist. The machine-readable request schema is `automations/aegis-change-fabric/schemas/change-request.schema.json`.

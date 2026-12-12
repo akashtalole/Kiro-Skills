@@ -4,6 +4,12 @@
 
 This is an original synthesis for this repository. It is not a claim that no similar system exists.
 
+## Complete guide
+
+The MkDocs guide provides the full [architecture](../../docs/aegis/architecture.md), [deployment procedure](../../docs/aegis/deployment.md), [request and policy reference](../../docs/aegis/request-policy.md), [operations runbook](../../docs/aegis/operations.md), [security threat model](../../docs/aegis/security.md), [adapter guide](../../docs/aegis/adapters.md), [observability plan](../../docs/aegis/observability.md), [cost and capacity guide](../../docs/aegis/cost-quotas.md), [troubleshooting](../../docs/aegis/troubleshooting.md), and [production-readiness checklist](../../docs/aegis/production-readiness.md).
+
+A machine-readable request schema is available at `schemas/change-request.schema.json`.
+
 ## Why it is different
 
 Most cloud agents combine diagnosis, authorization, and execution in one trust boundary. AEGIS separates them:

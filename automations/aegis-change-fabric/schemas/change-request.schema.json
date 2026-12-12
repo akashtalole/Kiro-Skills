@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://akashtalole.github.io/Kiro-Skills/schemas/aegis-change-request-v1.json",
+  "title": "AEGIS EC2 public-ingress change request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["requestId", "target", "change", "evidence"],
+  "properties": {
+    "requestId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{7,79}$"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["simulate", "execute"],
+      "default": "simulate"
+    },
+    "environment": {
+      "type": "string",
+      "enum": ["sandbox", "nonprod", "prod"],
+      "default": "nonprod"
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["groupId"],
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "pattern": "^sg-[0-9a-fA-F]{8,17}$"
+        },
+        "accountId": {
+          "type": "string",
+          "pattern": "^[0-9]{12}$"
+        },
+        "region": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{3,32}$"
+        },
+        "resourceArn": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 2048
+        }
+      }
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "ipProtocol", "fromPort", "toPort", "cidr"],
+      "properties": {
+        "type": {
+          "const": "EC2_REVOKE_PUBLIC_INGRESS"
+        },
+        "ipProtocol": {
+          "const": "tcp"
+        },
+        "fromPort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "toPort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "cidr": {
+          "type": "string",
+          "enum": ["0.0.0.0/0", "::/0"]
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["observedAt", "confidence", "sources"],
+      "properties": {
+        "observedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      }
+    }
+  }
+}
