@@ -1,0 +1,26 @@
+site_name: Kiro Skills for Enterprise AWS AI
+site_description: Kiro skills for enterprise AWS cloud AI use cases
+site_url: https://akashtalole.github.io/Kiro-Skills/
+repo_url: https://github.com/akashtalole/Kiro-Skills
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - content.code.copy
+markdown_extensions:
+  - admonition
+  - tables
+  - pymdownx.highlight
+  - pymdownx.superfences
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Skills:
+      - Overview: skills/index.md
+      - Bedrock GenAI Application: skills/bedrock-genai-app.md
+      - Bedrock Agents and RAG with Knowledge Bases: skills/bedrock-agents-rag.md
+      - SageMaker MLOps: skills/sagemaker-mlops.md
+      - AI Governance and Security on AWS: skills/aws-ai-governance-security.md
+      - AWS AI Cost Optimization: skills/aws-ai-cost-optimization.md
+      - Serverless AI Architecture on AWS: skills/aws-serverless-ai-architecture.md
+  - Contributing: contributing.md
